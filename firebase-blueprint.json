@@ -1,0 +1,749 @@
+{
+  "entities": {
+    "InventoryItem": {
+      "title": "InventoryItem",
+      "description": "Live shop inventory item with multilingual names, pack unit specification, price in Rs, and stock quantity.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "hindi": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "kannada": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "tamil": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "unit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30
+        },
+        "packQuantity": {
+          "type": "number"
+        },
+        "packUnit": {
+          "type": "string",
+          "enum": ["g", "ml", "unit"]
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["weight", "volume", "count"]
+        },
+        "priceRs": {
+          "type": "number"
+        },
+        "quantity": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "hindi",
+        "kannada",
+        "tamil",
+        "unit",
+        "packQuantity",
+        "packUnit",
+        "kind",
+        "priceRs",
+        "quantity",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ChatSession": {
+      "title": "ChatSession",
+      "description": "Anonymous customer chat session identified by a high-entropy random session ID.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "lastLanguage": {
+          "type": "string",
+          "enum": ["Hindi", "Kannada", "Tamil", "English"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "lastLanguage", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Customer-safe chat message inside a customer session. Strictly excludes staff names, roles, and internal owner summaries.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sender": {
+          "type": "string",
+          "enum": ["customer", "ai", "owner", "receipt", "error"]
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2500
+        },
+        "timestamp": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "language": {
+          "type": "string",
+          "enum": ["Hindi", "Kannada", "Tamil", "English"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["FOUND", "NOT_FOUND", "ORDER_QUOTE", "PARTIAL_ORDER"]
+        },
+        "heard": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "audioDurationSec": {
+          "type": "number"
+        },
+        "ticketId": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "orderId": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "orderDecision": {
+          "type": "string",
+          "enum": ["approved", "edited_approved", "rejected"]
+        },
+        "quote": {
+          "type": "object"
+        },
+        "approvedOrder": {
+          "type": "object"
+        },
+        "paidReceipt": {
+          "type": "object"
+        },
+        "errorTitle": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "failedPrompt": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "sessionId", "sender", "text", "timestamp", "createdAt"]
+    },
+    "ShopOrder": {
+      "title": "ShopOrder",
+      "description": "Customer-safe order record synced between customer session and Owner dashboard. Strictly excludes staff names, roles, and internal owner summaries.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "source": {
+          "type": "string",
+          "enum": ["text", "voice"]
+        },
+        "transcript": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "language": {
+          "type": "string",
+          "enum": ["Hindi", "Kannada", "Tamil", "English"]
+        },
+        "items": {
+          "type": "array"
+        },
+        "unknownItems": {
+          "type": "array"
+        },
+        "totalRs": {
+          "type": "number"
+        },
+        "formattedTotal": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "createdAtDisplay": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "edited_approved", "rejected"]
+        },
+        "paymentStatus": {
+          "type": "string",
+          "enum": ["unpaid", "paid"]
+        },
+        "paidAt": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "receiptId": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "receiptTranslated": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "decidedAt": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "confirmationTranslated": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "sessionId",
+        "source",
+        "transcript",
+        "language",
+        "items",
+        "unknownItems",
+        "totalRs",
+        "formattedTotal",
+        "createdAtDisplay",
+        "status",
+        "paymentStatus",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UnlistedTicket": {
+      "title": "UnlistedTicket",
+      "description": "Unlisted-item customer inquiry synced between customer session and Owner dashboard.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "customerMessage": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "requestedItem": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "language": {
+          "type": "string",
+          "enum": ["Hindi", "Kannada", "Tamil", "English"]
+        },
+        "aiNotifiedMessageId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "createdAtDisplay": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "replied"]
+        },
+        "ownerReplyOriginal": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "ownerReplyTranslated": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "repliedAt": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "sessionId",
+        "customerMessage",
+        "requestedItem",
+        "language",
+        "aiNotifiedMessageId",
+        "createdAtDisplay",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "OrderAdminMeta": {
+      "title": "OrderAdminMeta",
+      "description": "Strictly admin-only metadata for an order (staff name/role, internal owner summary, internal note). Never accessible to customers.",
+      "type": "object",
+      "properties": {
+        "orderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "decidedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "actorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "actorEmail": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "confirmationOriginal": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "ownerNote": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "decidedAt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["orderId", "decidedBy", "actorUid", "confirmationOriginal", "decidedAt", "updatedAt"]
+    },
+    "ApprovalLogEntry": {
+      "title": "ApprovalLogEntry",
+      "description": "Strictly admin-only staff audit log recording who approved, edited, or rejected each order.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "orderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "action": {
+          "type": "string",
+          "enum": ["Approved", "Edited & Approved", "Rejected"]
+        },
+        "approvedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "actorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "actorEmail": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "timestamp": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "language": {
+          "type": "string",
+          "enum": ["Hindi", "Kannada", "Tamil", "English"]
+        },
+        "itemsSummary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1200
+        },
+        "totalFormatted": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "unknownItems": {
+          "type": "array"
+        },
+        "paymentStatus": {
+          "type": "string",
+          "enum": ["unpaid", "paid"]
+        },
+        "paidAt": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "orderId",
+        "action",
+        "approvedBy",
+        "actorUid",
+        "timestamp",
+        "language",
+        "itemsSummary",
+        "totalFormatted",
+        "unknownItems",
+        "createdAt"
+      ]
+    },
+    "StockLogEntry": {
+      "title": "StockLogEntry",
+      "description": "Strictly admin-only inventory stock and price audit log.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "itemId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "itemName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "unit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "Product Added",
+            "Price Updated",
+            "Stock Received",
+            "CSV Import (Added)",
+            "CSV Import (Updated)",
+            "Order Approved"
+          ]
+        },
+        "oldQuantity": {
+          "type": "number"
+        },
+        "newQuantity": {
+          "type": "number"
+        },
+        "oldPriceRs": {
+          "type": "number"
+        },
+        "newPriceRs": {
+          "type": "number"
+        },
+        "timestamp": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "staffMember": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "actorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "itemId",
+        "itemName",
+        "unit",
+        "action",
+        "oldQuantity",
+        "newQuantity",
+        "timestamp",
+        "staffMember",
+        "actorUid",
+        "createdAt"
+      ]
+    },
+    "AuditLogEntry": {
+      "title": "AuditLogEntry",
+      "description": "Unified admin-only audit log recording order decisions, inventory updates, and staff access changes.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "category": {
+          "type": "string",
+          "enum": ["order", "inventory", "staff"]
+        },
+        "action": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "targetId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1500
+        },
+        "staffMember": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "actorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "actorEmail": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "timestamp": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "category",
+        "action",
+        "targetId",
+        "summary",
+        "staffMember",
+        "actorUid",
+        "timestamp",
+        "createdAt"
+      ]
+    },
+    "StaffAccessRecord": {
+      "title": "StaffAccessRecord",
+      "description": "Authorized shop owner/admin or staff record keyed by lowercase email or Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "pattern": "^[a-zA-Z0-9._%+\\-@]+$"
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 200
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "role": {
+          "type": "string",
+          "enum": ["owner", "admin", "staff"]
+        },
+        "addedByEmail": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "addedByUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "email", "displayName", "role", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/inventory/{itemId}": {
+      "schema": { "$ref": "#/entities/InventoryItem" },
+      "description": "Live shop inventory readable by customers and AI server; writable only by authorized shop staff/owners."
+    },
+    "/sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/ChatSession" },
+      "description": "Customer chat session metadata keyed by an unguessable random session ID."
+    },
+    "/sessions/{sessionId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Real-time customer-safe chat messages for a single customer session."
+    },
+    "/sessions/{sessionId}/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/ShopOrder" },
+      "description": "Customer-safe order mirror scoped to a single customer session for real-time updates."
+    },
+    "/sessions/{sessionId}/tickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/UnlistedTicket" },
+      "description": "Customer-safe unlisted-item inquiry mirror scoped to a single customer session."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/ShopOrder" },
+      "description": "Top-level live order queue read/listed exclusively by authorized shop staff/owners."
+    },
+    "/tickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/UnlistedTicket" },
+      "description": "Top-level unlisted-item inquiry queue read/listed exclusively by authorized shop staff/owners."
+    },
+    "/orderAdminMeta/{orderId}": {
+      "schema": { "$ref": "#/entities/OrderAdminMeta" },
+      "description": "Admin-only internal order metadata (staff name/role, internal owner summary, internal note)."
+    },
+    "/approvalLogs/{logId}": {
+      "schema": { "$ref": "#/entities/ApprovalLogEntry" },
+      "description": "Admin-only internal staff audit log for order approvals, edits, and rejections."
+    },
+    "/stockLogs/{logId}": {
+      "schema": { "$ref": "#/entities/StockLogEntry" },
+      "description": "Admin-only internal stock and price change audit log."
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLogEntry" },
+      "description": "Unified admin-only audit log covering order decisions, inventory updates, and staff access changes."
+    },
+    "/admins/{accessKey}": {
+      "schema": { "$ref": "#/entities/StaffAccessRecord" },
+      "description": "Authorized shop owners/admins (keyed by lowercase email or UID) with full operational and staff-management privileges."
+    },
+    "/staff/{accessKey}": {
+      "schema": { "$ref": "#/entities/StaffAccessRecord" },
+      "description": "Authorized shop staff (keyed by lowercase email or UID) able to approve/update orders and manage inventory."
+    }
+  }
+}

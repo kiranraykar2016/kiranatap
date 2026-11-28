@@ -1,0 +1,708 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // -------------------------------------------------------------------------
+    // Global Safety Net (Default Deny Catch-All)
+    // -------------------------------------------------------------------------
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Phase 3: Hardened Global Primitives
+    // -------------------------------------------------------------------------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidAccessKey(id) {
+      return id is string && id.size() >= 1 && id.size() <= 200 && id.matches('^[a-zA-Z0-9._%+\\-@]+$');
+    }
+
+    function isValidSessionId(id) {
+      return id is string && id.size() >= 16 && id.size() <= 80 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function hasVerifiedEmail() {
+      return isVerifiedUser() && request.auth.token.email is string && request.auth.token.email.size() >= 3;
+    }
+
+    // Primary shop owner explicitly registered with verified email (case-insensitive)
+    function isPrimaryOwner() {
+      return hasVerifiedEmail()
+        && request.auth.token.email.lower() == 'devstar3930@gcplab.me';
+    }
+
+    // Owner/Admin check: primary owner OR listed in /admins by UID or lowercase email
+    function isAdminUser() {
+      return isPrimaryOwner()
+        || (isVerifiedUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)))
+        || (hasVerifiedEmail() && exists(/databases/$(database)/documents/admins/$(request.auth.token.email.lower())));
+    }
+
+    // Authorized shop staff/owner check: admin OR listed in /staff by UID or lowercase email
+    function isAuthorizedStaff() {
+      return isAdminUser()
+        || (isVerifiedUser() && exists(/databases/$(database)/documents/staff/$(request.auth.uid)))
+        || (hasVerifiedEmail() && exists(/databases/$(database)/documents/staff/$(request.auth.token.email.lower())));
+    }
+
+    function isValidLanguage(lang) {
+      return lang is string && lang in ['Hindi', 'Kannada', 'Tamil', 'English'];
+    }
+
+    function isValidShortString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    // -------------------------------------------------------------------------
+    // Validation Blueprints (Anti-Update-Gap)
+    // -------------------------------------------------------------------------
+    function isValidInventoryItem(data, itemId) {
+      return data.keys().hasAll([
+          'id', 'name', 'hindi', 'kannada', 'tamil', 'unit',
+          'packQuantity', 'packUnit', 'kind', 'priceRs', 'quantity',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'name', 'hindi', 'kannada', 'tamil', 'unit',
+          'packQuantity', 'packUnit', 'kind', 'priceRs', 'quantity',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == itemId
+        && isValidShortString(data.name, 1, 80)
+        && isValidShortString(data.hindi, 0, 80)
+        && isValidShortString(data.kannada, 0, 80)
+        && isValidShortString(data.tamil, 0, 80)
+        && isValidShortString(data.unit, 1, 30)
+        && data.packQuantity is number && data.packQuantity > 0 && data.packQuantity <= 1000000
+        && data.packUnit is string && data.packUnit in ['g', 'ml', 'unit']
+        && data.kind is string && data.kind in ['weight', 'volume', 'count']
+        && data.priceRs is number && data.priceRs > 0 && data.priceRs <= 100000
+        && data.quantity is number && data.quantity >= 0 && data.quantity <= 1000000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChatSession(data, sessionId) {
+      return data.keys().hasAll(['id', 'lastLanguage', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'lastLanguage', 'createdAt', 'updatedAt'])
+        && isValidSessionId(data.id)
+        && data.id == sessionId
+        && isValidLanguage(data.lastLanguage)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChatMessage(data, sessionId, messageId) {
+      return data.keys().hasAll(['id', 'sessionId', 'sender', 'text', 'timestamp', 'createdAt'])
+        && data.keys().hasOnly([
+          'id', 'sessionId', 'sender', 'text', 'timestamp', 'language', 'status',
+          'heard', 'audioDurationSec', 'ticketId', 'orderId', 'orderDecision',
+          'quote', 'approvedOrder', 'paidReceipt', 'errorTitle', 'failedPrompt',
+          'createdAt'
+        ])
+        && isValidId(data.id)
+        && data.id == messageId
+        && isValidSessionId(data.sessionId)
+        && data.sessionId == sessionId
+        && data.sender is string && data.sender in ['customer', 'ai', 'owner', 'receipt', 'error']
+        && isValidShortString(data.text, 1, 2500)
+        && isValidShortString(data.timestamp, 1, 64)
+        && (!('language' in data) || isValidLanguage(data.language))
+        && (!('status' in data) || (data.status is string && data.status in ['FOUND', 'NOT_FOUND', 'ORDER_QUOTE', 'PARTIAL_ORDER']))
+        && (!('heard' in data) || isValidShortString(data.heard, 0, 1000))
+        && (!('audioDurationSec' in data) || (data.audioDurationSec is number && data.audioDurationSec >= 0 && data.audioDurationSec <= 60))
+        && (!('ticketId' in data) || isValidId(data.ticketId))
+        && (!('orderId' in data) || isValidId(data.orderId))
+        && (!('orderDecision' in data) || (data.orderDecision is string && data.orderDecision in ['approved', 'edited_approved', 'rejected']))
+        && (!('quote' in data) || data.quote is map)
+        && (!('approvedOrder' in data) || data.approvedOrder is map)
+        && (!('paidReceipt' in data) || data.paidReceipt is map)
+        && (!('errorTitle' in data) || isValidShortString(data.errorTitle, 1, 160))
+        && (!('failedPrompt' in data) || isValidShortString(data.failedPrompt, 0, 1000))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidOrderItemsArray(items) {
+      return items is list
+        && items.size() >= 1
+        && items.size() <= 30
+        && items[0] is map;
+    }
+
+    function isValidUnknownItemsArray(arr) {
+      return arr is list
+        && arr.size() <= 30
+        && (arr.size() == 0 || (arr[0] is string && arr[0].size() <= 120));
+    }
+
+    function isValidShopOrder(data, orderId) {
+      return data.keys().hasAll([
+          'id', 'sessionId', 'source', 'transcript', 'language', 'items',
+          'unknownItems', 'totalRs', 'formattedTotal', 'createdAtDisplay',
+          'status', 'paymentStatus', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'sessionId', 'source', 'transcript', 'language', 'items',
+          'unknownItems', 'totalRs', 'formattedTotal', 'createdAtDisplay',
+          'status', 'paymentStatus', 'paidAt', 'receiptId', 'receiptTranslated',
+          'decidedAt', 'confirmationTranslated', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == orderId
+        && isValidSessionId(data.sessionId)
+        && data.source is string && data.source in ['text', 'voice']
+        && isValidShortString(data.transcript, 1, 1000)
+        && isValidLanguage(data.language)
+        && isValidOrderItemsArray(data.items)
+        && isValidUnknownItemsArray(data.unknownItems)
+        && data.totalRs is number && data.totalRs >= 0 && data.totalRs <= 1000000
+        && isValidShortString(data.formattedTotal, 1, 100)
+        && isValidShortString(data.createdAtDisplay, 1, 64)
+        && data.status is string && data.status in ['pending', 'approved', 'edited_approved', 'rejected']
+        && data.paymentStatus is string && data.paymentStatus in ['unpaid', 'paid']
+        && (!('paidAt' in data) || isValidShortString(data.paidAt, 1, 64))
+        && (!('receiptId' in data) || isValidId(data.receiptId))
+        && (!('receiptTranslated' in data) || isValidShortString(data.receiptTranslated, 0, 2000))
+        && (!('decidedAt' in data) || isValidShortString(data.decidedAt, 1, 64))
+        && (!('confirmationTranslated' in data) || isValidShortString(data.confirmationTranslated, 0, 2000))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUnlistedTicket(data, ticketId) {
+      return data.keys().hasAll([
+          'id', 'sessionId', 'customerMessage', 'requestedItem', 'language',
+          'aiNotifiedMessageId', 'createdAtDisplay', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'sessionId', 'customerMessage', 'requestedItem', 'language',
+          'aiNotifiedMessageId', 'createdAtDisplay', 'status',
+          'ownerReplyOriginal', 'ownerReplyTranslated', 'repliedAt',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == ticketId
+        && isValidSessionId(data.sessionId)
+        && isValidShortString(data.customerMessage, 1, 1000)
+        && isValidShortString(data.requestedItem, 0, 200)
+        && isValidLanguage(data.language)
+        && isValidId(data.aiNotifiedMessageId)
+        && isValidShortString(data.createdAtDisplay, 1, 64)
+        && data.status is string && data.status in ['pending', 'replied']
+        && (!('ownerReplyOriginal' in data) || isValidShortString(data.ownerReplyOriginal, 1, 1000))
+        && (!('ownerReplyTranslated' in data) || isValidShortString(data.ownerReplyTranslated, 1, 2000))
+        && (!('repliedAt' in data) || isValidShortString(data.repliedAt, 1, 64))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOrderAdminMeta(data, orderId) {
+      return data.keys().hasAll([
+          'orderId', 'decidedBy', 'actorUid', 'confirmationOriginal', 'decidedAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'orderId', 'decidedBy', 'actorUid', 'actorEmail',
+          'confirmationOriginal', 'ownerNote', 'decidedAt', 'updatedAt'
+        ])
+        && isValidId(data.orderId)
+        && data.orderId == orderId
+        && isValidShortString(data.decidedBy, 1, 100)
+        && isValidId(data.actorUid)
+        && data.actorUid == request.auth.uid
+        && (!('actorEmail' in data) || isValidShortString(data.actorEmail, 0, 200))
+        && isValidShortString(data.confirmationOriginal, 0, 2000)
+        && (!('ownerNote' in data) || isValidShortString(data.ownerNote, 0, 600))
+        && isValidShortString(data.decidedAt, 1, 64)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidApprovalLog(data, logId) {
+      return data.keys().hasAll([
+          'id', 'orderId', 'action', 'approvedBy', 'actorUid', 'timestamp',
+          'language', 'itemsSummary', 'totalFormatted', 'unknownItems', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'orderId', 'action', 'approvedBy', 'actorUid', 'actorEmail',
+          'timestamp', 'language', 'itemsSummary', 'totalFormatted', 'unknownItems',
+          'paymentStatus', 'paidAt', 'note', 'createdAt'
+        ])
+        && isValidId(data.id)
+        && data.id == logId
+        && isValidId(data.orderId)
+        && data.action is string && data.action in ['Approved', 'Edited & Approved', 'Rejected']
+        && isValidShortString(data.approvedBy, 1, 100)
+        && isValidId(data.actorUid)
+        && data.actorUid == request.auth.uid
+        && (!('actorEmail' in data) || isValidShortString(data.actorEmail, 0, 200))
+        && isValidShortString(data.timestamp, 1, 64)
+        && isValidLanguage(data.language)
+        && isValidShortString(data.itemsSummary, 1, 1200)
+        && isValidShortString(data.totalFormatted, 1, 100)
+        && isValidUnknownItemsArray(data.unknownItems)
+        && (!('paymentStatus' in data) || (data.paymentStatus is string && data.paymentStatus in ['unpaid', 'paid']))
+        && (!('paidAt' in data) || isValidShortString(data.paidAt, 1, 64))
+        && (!('note' in data) || isValidShortString(data.note, 0, 600))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidStockLog(data, logId) {
+      return data.keys().hasAll([
+          'id', 'itemId', 'itemName', 'unit', 'action',
+          'oldQuantity', 'newQuantity', 'timestamp', 'staffMember', 'actorUid', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'itemId', 'itemName', 'unit', 'action',
+          'oldQuantity', 'newQuantity', 'oldPriceRs', 'newPriceRs',
+          'timestamp', 'staffMember', 'actorUid', 'note', 'createdAt'
+        ])
+        && isValidId(data.id)
+        && data.id == logId
+        && isValidId(data.itemId)
+        && isValidShortString(data.itemName, 1, 80)
+        && isValidShortString(data.unit, 1, 30)
+        && data.action is string && data.action in [
+          'Product Added', 'Price Updated', 'Stock Received',
+          'CSV Import (Added)', 'CSV Import (Updated)', 'Order Approved'
+        ]
+        && data.oldQuantity is number && data.oldQuantity >= 0 && data.oldQuantity <= 1000000
+        && data.newQuantity is number && data.newQuantity >= 0 && data.newQuantity <= 1000000
+        && (!('oldPriceRs' in data) || (data.oldPriceRs is number && data.oldPriceRs > 0 && data.oldPriceRs <= 100000))
+        && (!('newPriceRs' in data) || (data.newPriceRs is number && data.newPriceRs > 0 && data.newPriceRs <= 100000))
+        && isValidShortString(data.timestamp, 1, 64)
+        && isValidShortString(data.staffMember, 1, 100)
+        && isValidId(data.actorUid)
+        && data.actorUid == request.auth.uid
+        && (!('note' in data) || isValidShortString(data.note, 0, 400))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAuditLog(data, logId) {
+      return data.keys().hasAll([
+          'id', 'category', 'action', 'targetId', 'summary',
+          'staffMember', 'actorUid', 'timestamp', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'category', 'action', 'targetId', 'summary',
+          'staffMember', 'actorUid', 'actorEmail', 'timestamp', 'createdAt'
+        ])
+        && isValidId(data.id)
+        && data.id == logId
+        && data.category is string && data.category in ['order', 'inventory', 'staff']
+        && isValidShortString(data.action, 1, 80)
+        && isValidShortString(data.targetId, 1, 200)
+        && isValidShortString(data.summary, 1, 1500)
+        && isValidShortString(data.staffMember, 1, 100)
+        && isValidId(data.actorUid)
+        && data.actorUid == request.auth.uid
+        && (!('actorEmail' in data) || isValidShortString(data.actorEmail, 0, 200))
+        && isValidShortString(data.timestamp, 1, 64)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidStaffAccessRecord(data, accessKey) {
+      return data.keys().hasAll(['id', 'email', 'displayName', 'role', 'createdAt'])
+        && data.keys().hasOnly([
+          'id', 'email', 'displayName', 'role', 'addedByEmail', 'addedByUid', 'createdAt'
+        ])
+        && isValidAccessKey(data.id)
+        && data.id == accessKey
+        && isValidShortString(data.email, 3, 200)
+        && isValidShortString(data.displayName, 1, 100)
+        && data.role is string && data.role in ['owner', 'admin', 'staff']
+        && (!('addedByEmail' in data) || isValidShortString(data.addedByEmail, 0, 200))
+        && (!('addedByUid' in data) || (isValidId(data.addedByUid) && data.addedByUid == request.auth.uid))
+        && data.createdAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // 1. Live Shop Inventory (Public Read-Only Catalog, Authorized Staff Write)
+    // -------------------------------------------------------------------------
+    match /inventory/{itemId} {
+      allow get: if isValidId(itemId);
+      allow list: if true;
+      allow create: if isVerifiedUser()
+        && isValidId(itemId)
+        && isValidInventoryItem(incoming(), itemId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAuthorizedStaff();
+      allow update: if isVerifiedUser()
+        && isValidId(itemId)
+        && isValidInventoryItem(incoming(), itemId)
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'hindi', 'kannada', 'tamil', 'unit',
+          'packQuantity', 'packUnit', 'kind', 'priceRs', 'quantity', 'updatedAt'
+        ])
+        && isAuthorizedStaff();
+      allow delete: if isVerifiedUser() && isValidId(itemId) && isAuthorizedStaff();
+    }
+
+    // -------------------------------------------------------------------------
+    // 2. Customer Chat Sessions & Session-Scoped Subcollections
+    // -------------------------------------------------------------------------
+    match /sessions/{sessionId} {
+      allow get: if isValidSessionId(sessionId);
+      allow list: if isVerifiedUser() && isAuthorizedStaff();
+      allow create: if isValidSessionId(sessionId)
+        && isValidChatSession(incoming(), sessionId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidSessionId(sessionId)
+        && isValidChatSession(incoming(), sessionId)
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAuthorizedStaff()
+          || incoming().diff(existing()).affectedKeys().hasOnly(['lastLanguage', 'updatedAt'])
+        );
+      allow delete: if isVerifiedUser() && isValidSessionId(sessionId) && isAuthorizedStaff();
+
+      match /messages/{messageId} {
+        allow get: if isValidSessionId(sessionId)
+          && isValidId(messageId)
+          && (
+            isAuthorizedStaff()
+            || (existing().sessionId == sessionId && exists(/databases/$(database)/documents/sessions/$(sessionId)))
+          );
+        allow list: if isAuthorizedStaff()
+          || (isValidSessionId(sessionId) && resource.data.sessionId == sessionId);
+        allow create: if isValidSessionId(sessionId)
+          && isValidId(messageId)
+          && isValidChatMessage(incoming(), sessionId, messageId)
+          && incoming().createdAt == request.time
+          && existsAfter(/databases/$(database)/documents/sessions/$(sessionId))
+          && (
+            isAuthorizedStaff()
+            || (
+              incoming().sender in ['customer', 'ai', 'receipt', 'error']
+              && !('orderDecision' in incoming())
+              && !('approvedOrder' in incoming())
+            )
+          );
+        allow update: if isVerifiedUser()
+          && isValidSessionId(sessionId)
+          && isValidId(messageId)
+          && isValidChatMessage(incoming(), sessionId, messageId)
+          && incoming().id == existing().id
+          && incoming().sessionId == existing().sessionId
+          && incoming().createdAt == existing().createdAt
+          && isAuthorizedStaff();
+        allow delete: if isVerifiedUser() && isValidSessionId(sessionId) && isValidId(messageId) && isAuthorizedStaff();
+      }
+
+      match /orders/{orderId} {
+        allow get: if isValidSessionId(sessionId)
+          && isValidId(orderId)
+          && (
+            isAuthorizedStaff()
+            || (existing().sessionId == sessionId && exists(/databases/$(database)/documents/sessions/$(sessionId)))
+          );
+        allow list: if isAuthorizedStaff()
+          || (isValidSessionId(sessionId) && resource.data.sessionId == sessionId);
+        allow create: if isValidSessionId(sessionId)
+          && isValidId(orderId)
+          && isValidShopOrder(incoming(), orderId)
+          && incoming().sessionId == sessionId
+          && incoming().status == 'pending'
+          && incoming().paymentStatus == 'unpaid'
+          && !('decidedAt' in incoming())
+          && !('confirmationTranslated' in incoming())
+          && !('paidAt' in incoming())
+          && !('receiptId' in incoming())
+          && !('receiptTranslated' in incoming())
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/sessions/$(sessionId))
+          && existsAfter(/databases/$(database)/documents/orders/$(orderId));
+        allow update: if isValidSessionId(sessionId)
+          && isValidId(orderId)
+          && isValidShopOrder(incoming(), orderId)
+          && incoming().id == existing().id
+          && incoming().sessionId == existing().sessionId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            (
+              isVerifiedUser()
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'items', 'totalRs', 'formattedTotal', 'status', 'paymentStatus',
+                'decidedAt', 'confirmationTranslated', 'paidAt', 'receiptId',
+                'receiptTranslated', 'updatedAt'
+              ])
+              && isAuthorizedStaff()
+            )
+            || (
+              existing().status in ['approved', 'edited_approved']
+              && existing().paymentStatus == 'unpaid'
+              && incoming().status == existing().status
+              && incoming().paymentStatus == 'paid'
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'paymentStatus', 'paidAt', 'receiptId', 'receiptTranslated', 'updatedAt'
+              ])
+            )
+          );
+        allow delete: if isVerifiedUser() && isValidSessionId(sessionId) && isValidId(orderId) && isAuthorizedStaff();
+      }
+
+      match /tickets/{ticketId} {
+        allow get: if isValidSessionId(sessionId)
+          && isValidId(ticketId)
+          && (
+            isAuthorizedStaff()
+            || (existing().sessionId == sessionId && exists(/databases/$(database)/documents/sessions/$(sessionId)))
+          );
+        allow list: if isAuthorizedStaff()
+          || (isValidSessionId(sessionId) && resource.data.sessionId == sessionId);
+        allow create: if isValidSessionId(sessionId)
+          && isValidId(ticketId)
+          && isValidUnlistedTicket(incoming(), ticketId)
+          && incoming().sessionId == sessionId
+          && incoming().status == 'pending'
+          && !('ownerReplyOriginal' in incoming())
+          && !('ownerReplyTranslated' in incoming())
+          && !('repliedAt' in incoming())
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/sessions/$(sessionId))
+          && existsAfter(/databases/$(database)/documents/tickets/$(ticketId));
+        allow update: if isVerifiedUser()
+          && isValidSessionId(sessionId)
+          && isValidId(ticketId)
+          && isValidUnlistedTicket(incoming(), ticketId)
+          && incoming().id == existing().id
+          && incoming().sessionId == existing().sessionId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'ownerReplyTranslated', 'repliedAt', 'updatedAt'
+          ])
+          && isAuthorizedStaff();
+        allow delete: if isVerifiedUser() && isValidSessionId(sessionId) && isValidId(ticketId) && isAuthorizedStaff();
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // 3. Top-Level Owner Order & Ticket Queues (Staff Read/List Only)
+    // -------------------------------------------------------------------------
+    match /orders/{orderId} {
+      allow get: if isVerifiedUser() && isValidId(orderId) && isAuthorizedStaff();
+      allow list: if isVerifiedUser() && isAuthorizedStaff();
+      allow create: if isValidId(orderId)
+        && isValidShopOrder(incoming(), orderId)
+        && incoming().status == 'pending'
+        && incoming().paymentStatus == 'unpaid'
+        && !('decidedAt' in incoming())
+        && !('confirmationTranslated' in incoming())
+        && !('paidAt' in incoming())
+        && !('receiptId' in incoming())
+        && !('receiptTranslated' in incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/sessions/$(incoming().sessionId))
+        && existsAfter(/databases/$(database)/documents/sessions/$(incoming().sessionId)/orders/$(orderId));
+      allow update: if isValidId(orderId)
+        && isValidShopOrder(incoming(), orderId)
+        && incoming().id == existing().id
+        && incoming().sessionId == existing().sessionId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isVerifiedUser()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'items', 'totalRs', 'formattedTotal', 'status', 'paymentStatus',
+              'decidedAt', 'confirmationTranslated', 'paidAt', 'receiptId',
+              'receiptTranslated', 'updatedAt'
+            ])
+            && isAuthorizedStaff()
+          )
+          || (
+            existing().status in ['approved', 'edited_approved']
+            && existing().paymentStatus == 'unpaid'
+            && incoming().status == existing().status
+            && incoming().paymentStatus == 'paid'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'paymentStatus', 'paidAt', 'receiptId', 'receiptTranslated', 'updatedAt'
+            ])
+            && exists(/databases/$(database)/documents/sessions/$(existing().sessionId)/orders/$(orderId))
+            && getAfter(/databases/$(database)/documents/sessions/$(existing().sessionId)/orders/$(orderId)).data.paymentStatus == 'paid'
+          )
+        );
+      allow delete: if isVerifiedUser() && isValidId(orderId) && isAuthorizedStaff();
+    }
+
+    match /tickets/{ticketId} {
+      allow get: if isVerifiedUser() && isValidId(ticketId) && isAuthorizedStaff();
+      allow list: if isVerifiedUser() && isAuthorizedStaff();
+      allow create: if isValidId(ticketId)
+        && isValidUnlistedTicket(incoming(), ticketId)
+        && incoming().status == 'pending'
+        && !('ownerReplyOriginal' in incoming())
+        && !('ownerReplyTranslated' in incoming())
+        && !('repliedAt' in incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/sessions/$(incoming().sessionId))
+        && existsAfter(/databases/$(database)/documents/sessions/$(incoming().sessionId)/tickets/$(ticketId));
+      allow update: if isVerifiedUser()
+        && isValidId(ticketId)
+        && isValidUnlistedTicket(incoming(), ticketId)
+        && incoming().id == existing().id
+        && incoming().sessionId == existing().sessionId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'ownerReplyOriginal', 'ownerReplyTranslated', 'repliedAt', 'updatedAt'
+        ])
+        && isAuthorizedStaff();
+      allow delete: if isVerifiedUser() && isValidId(ticketId) && isAuthorizedStaff();
+    }
+
+    // -------------------------------------------------------------------------
+    // 4. Strictly Admin-Only Internal Audit & Access Collections
+    // -------------------------------------------------------------------------
+    match /orderAdminMeta/{orderId} {
+      allow get: if isVerifiedUser() && isValidId(orderId) && isAuthorizedStaff();
+      allow list: if isVerifiedUser() && isAuthorizedStaff();
+      allow create: if isVerifiedUser()
+        && isValidId(orderId)
+        && isValidOrderAdminMeta(incoming(), orderId)
+        && incoming().updatedAt == request.time
+        && isAuthorizedStaff();
+      allow update: if isVerifiedUser()
+        && isValidId(orderId)
+        && isValidOrderAdminMeta(incoming(), orderId)
+        && incoming().orderId == existing().orderId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'decidedBy', 'actorUid', 'actorEmail', 'confirmationOriginal',
+          'ownerNote', 'decidedAt', 'updatedAt'
+        ])
+        && isAuthorizedStaff();
+      allow delete: if isVerifiedUser() && isValidId(orderId) && isAuthorizedStaff();
+    }
+
+    match /approvalLogs/{logId} {
+      allow get: if isVerifiedUser() && isValidId(logId) && isAuthorizedStaff();
+      allow list: if isVerifiedUser() && isAuthorizedStaff();
+      allow create: if isVerifiedUser()
+        && isValidId(logId)
+        && isValidApprovalLog(incoming(), logId)
+        && incoming().createdAt == request.time
+        && isAuthorizedStaff();
+      allow update: if isVerifiedUser()
+        && isValidId(logId)
+        && isValidApprovalLog(incoming(), logId)
+        && incoming().id == existing().id
+        && incoming().orderId == existing().orderId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'paymentStatus', 'paidAt', 'actorUid'
+        ])
+        && isAuthorizedStaff();
+      allow delete: if isVerifiedUser() && isValidId(logId) && isAuthorizedStaff();
+    }
+
+    match /stockLogs/{logId} {
+      allow get: if isVerifiedUser() && isValidId(logId) && isAuthorizedStaff();
+      allow list: if isVerifiedUser() && isAuthorizedStaff();
+      allow create: if isVerifiedUser()
+        && isValidId(logId)
+        && isValidStockLog(incoming(), logId)
+        && incoming().createdAt == request.time
+        && isAuthorizedStaff();
+      allow update: if false;
+      allow delete: if isVerifiedUser() && isValidId(logId) && isAuthorizedStaff();
+    }
+
+    match /audit_logs/{logId} {
+      allow get: if isVerifiedUser() && isValidId(logId) && isAuthorizedStaff();
+      allow list: if isVerifiedUser() && isAuthorizedStaff();
+      allow create: if isVerifiedUser()
+        && isValidId(logId)
+        && isValidAuditLog(incoming(), logId)
+        && incoming().createdAt == request.time
+        && isAuthorizedStaff();
+      allow update: if false;
+      allow delete: if isVerifiedUser() && isValidId(logId) && isAdminUser();
+    }
+
+    match /admins/{accessKey} {
+      allow get: if isVerifiedUser()
+        && isValidAccessKey(accessKey)
+        && (
+          request.auth.uid == accessKey
+          || (hasVerifiedEmail() && request.auth.token.email.lower() == accessKey)
+          || isAuthorizedStaff()
+        );
+      allow list: if isVerifiedUser() && isAuthorizedStaff();
+      allow create: if isVerifiedUser()
+        && isValidAccessKey(accessKey)
+        && isValidStaffAccessRecord(incoming(), accessKey)
+        && incoming().createdAt == request.time
+        && isAdminUser();
+      allow update: if isVerifiedUser()
+        && isValidAccessKey(accessKey)
+        && isValidStaffAccessRecord(incoming(), accessKey)
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'role'])
+        && isAdminUser();
+      allow delete: if isVerifiedUser()
+        && isValidAccessKey(accessKey)
+        && accessKey != 'devstar3930@gcplab.me'
+        && isAdminUser();
+    }
+
+    match /staff/{accessKey} {
+      allow get: if isVerifiedUser()
+        && isValidAccessKey(accessKey)
+        && (
+          request.auth.uid == accessKey
+          || (hasVerifiedEmail() && request.auth.token.email.lower() == accessKey)
+          || isAuthorizedStaff()
+        );
+      allow list: if isVerifiedUser() && isAuthorizedStaff();
+      allow create: if isVerifiedUser()
+        && isValidAccessKey(accessKey)
+        && isValidStaffAccessRecord(incoming(), accessKey)
+        && incoming().createdAt == request.time
+        && isAdminUser();
+      allow update: if isVerifiedUser()
+        && isValidAccessKey(accessKey)
+        && isValidStaffAccessRecord(incoming(), accessKey)
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'role'])
+        && isAdminUser();
+      allow delete: if isVerifiedUser()
+        && isValidAccessKey(accessKey)
+        && accessKey != 'devstar3930@gcplab.me'
+        && isAdminUser();
+    }
+  }
+}

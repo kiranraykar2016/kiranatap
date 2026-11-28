@@ -33,6 +33,8 @@ KiranaTap is a mobile-first web application deployed on **Google Cloud Run** tha
     
 
 GEMINI_API_KEY= our_api_key_here
+
+
 4. **Run locally:**
 Bash
 
